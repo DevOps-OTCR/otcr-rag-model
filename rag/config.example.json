@@ -1,0 +1,7 @@
+{
+  "CLIENT_ID": "your-azure-app-client-id",
+  "TENANT_ID": "your-azure-tenant-id",
+  "GROQ_API_KEY": "gsk_your-groq-key",
+  "AUTH_MICROSOFT_ENABLED": true,
+  "SUPERMEMORY_API_KEY": ""
+}

@@ -1,0 +1,38 @@
+# Secrets / local config
+rag/config.json
+.env
+.env.*
+!.env.example
+
+# TLS certs / private keys
+certs/
+*.pem
+*.key
+*.crt
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# RAG build artifacts (large data files; some exceed GitHub's 100MB per-file limit)
+rag/output/
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/
