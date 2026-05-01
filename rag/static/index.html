@@ -3,7 +3,23 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="api-base" content="" />
   <title>OTCR Chat</title>
+  <script>
+    // API_BASE is empty by default (same-origin: FastAPI serves this file).
+    // For static hosts (e.g. GitHub Pages), set the meta[name="api-base"] content
+    // to the deployed backend URL (no trailing slash).
+    window.API_BASE = (document.querySelector('meta[name="api-base"]').content || "").replace(/\/$/, "");
+    document.documentElement.style.setProperty(
+      '--bg-chicago',
+      `url("${window.API_BASE}/static/chicago.jpg")`
+    );
+    document.addEventListener('DOMContentLoaded', () => {
+      document.querySelectorAll('img[data-static]').forEach(img => {
+        img.src = `${window.API_BASE}/static/${img.dataset.static}`;
+      });
+    });
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600&family=Source+Serif+4:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet" />
@@ -55,7 +71,7 @@
       content: "";
       position: fixed;
       inset: 0;
-      background-image: url("/static/chicago.jpg");
+      background-image: var(--bg-chicago, url("/static/chicago.jpg"));
       background-size: cover;
       background-position: center;
       filter: blur(3px);
@@ -512,7 +528,7 @@
   <header class="topbar">
     <div class="topbar-logo">
       <div class="topbar-logo-img-wrap">
-        <img src="/static/otcr.png" alt="OTCR" />
+        <img data-static="otcr.png" alt="OTCR" />
       </div>
       <span class="topbar-title">Personal Assistant</span>
     </div>
@@ -530,7 +546,7 @@
   <div id="loginGate" class="login-gate hidden">
     <div class="login-gate-inner">
       <div class="login-gate-logo">
-        <img src="/static/otcr.png" alt="OTCR" />
+        <img data-static="otcr.png" alt="OTCR" />
       </div>
       <h2>Sign in to continue</h2>
       <p>You need a Microsoft account to use this assistant.</p>
@@ -819,7 +835,7 @@
     async function initMicrosoftAuth() {
       let cfg;
       try {
-        const cfgRes = await fetch("/auth/msal-config");
+        const cfgRes = await fetch(window.API_BASE + "/auth/msal-config");
         cfg = await cfgRes.json();
       } catch(_) { askEl.disabled = false; finishBoot(); return; }
       authMicrosoftEnabled = !!cfg.authMicrosoftEnabled;
@@ -901,7 +917,7 @@
       try {
         const headers = { "Content-Type": "application/json" };
         if (authMicrosoftEnabled && cachedIdToken) headers["Authorization"] = "Bearer " + cachedIdToken;
-        const res = await fetch("/query", {
+        const res = await fetch(window.API_BASE + "/query", {
           method: "POST",
           headers,
           body: JSON.stringify({ question: q, top_k: 5, candidate_k: 20 }),

@@ -143,6 +143,22 @@ otcr-rag-model/
 - **Env:** `GROQ_API_KEY` and `SUPERMEMORY_API_KEY`. Optionally `AUTH_MICROSOFT_ENABLED` + `AZURE_TENANT_ID` + `AZURE_CLIENT_ID` + `MSAL_REDIRECT_URI` (lock down `/query`), and `ALLOWED_EMAIL_DOMAINS`.
 - Alternative start: `python -m uvicorn rag.api:app --host 0.0.0.0 --port $PORT`
 
+## Hosting the frontend on GitHub Pages
+
+The FastAPI server already serves the UI at `/`. If you want a separate public frontend on GitHub Pages talking to your Render-hosted backend:
+
+1. **Generate `docs/index.html`** pointing at your backend:
+   ```bash
+   python scripts/build_pages.py https://your-app.onrender.com
+   ```
+   This copies `rag/static/index.html` to `docs/index.html` and sets the `<meta name="api-base">` so all `fetch(...)` and asset URLs resolve to your backend.
+2. **Commit and push** `docs/index.html` and `docs/.nojekyll`.
+3. **Enable Pages:** repo Settings → Pages → Source = `Deploy from a branch`, Branch = `main` / `/docs`.
+4. **Add the Pages URL** (`https://<user>.github.io/<repo>/`) as a SPA redirect URI in your Azure app registration, and set `MSAL_REDIRECT_URI` on the backend to the same value. Re-run `build_pages.py` and re-deploy whenever the URL changes.
+5. **CORS** is already `*` on the backend, so cross-origin fetches from Pages work out of the box.
+
+Re-run the build script anytime you change `rag/static/index.html` so the Pages copy stays in sync.
+
 ## Security
 
 `.gitignore` excludes `rag/config.json`, `certs/`, `*.pem`/`*.key`/`*.crt`, `.env*`, Python caches, and the local `rag/output/` artifacts. Never commit credentials or TLS private keys. If a secret was ever committed by mistake, rotate it immediately.

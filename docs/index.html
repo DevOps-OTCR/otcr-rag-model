@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="api-base" content="https://YOUR-BACKEND.onrender.com" />
+  <title>OTCR Chat</title>
+  <script>
+    // API_BASE is empty by default (same-origin: FastAPI serves this file).
+    // For static hosts (e.g. GitHub Pages), set the meta[name="api-base"] content
+    // to the deployed backend URL (no trailing slash).
+    window.API_BASE = (document.querySelector('meta[name="api-base"]').content || "").replace(/\/$/, "");
+    document.documentElement.style.setProperty(
+      '--bg-chicago',
+      `url("${window.API_BASE}/static/chicago.jpg")`
+    );
+    document.addEventListener('DOMContentLoaded', () => {
+      document.querySelectorAll('img[data-static]').forEach(img => {
+        img.src = `${window.API_BASE}/static/${img.dataset.static}`;
+      });
+    });
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600&family=Source+Serif+4:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0c0c0f;
+      --bg-elevated: rgba(18, 22, 33, 0.96);
+      --surface: rgba(15, 23, 42, 0.96);
+      --surface-hover: #1e293b;
+      --border: #293548;
+      --text: #f9fafb;
+      --text-secondary: #b4bcc8;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-muted: rgba(37, 99, 235, 0.16);
+      --error: #f87171;
+      --error-muted: rgba(248, 113, 113, 0.1);
+      --radius: 18px;
+      --radius-sm: 10px;
+      --radius-xs: 6px;
+      --shadow: 0 10px 35px rgba(15, 23, 42, 0.7);
+
+      --bubble-user-bg: #2563eb;
+      --bubble-user-text: #fff;
+      --bubble-ai-bg: rgba(255,255,255,0.09);
+      --bubble-ai-border: rgba(255,255,255,0.14);
+      --bubble-ai-text: #f5f7fa;
+
+      --input-bg: rgba(15, 23, 42, 0.85);
+      --input-border: rgba(148,163,184,0.35);
+      --input-focus-border: #3b82f6;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Sora", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Blurred background image */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background-image: var(--bg-chicago, url("/static/chicago.jpg"));
+      background-size: cover;
+      background-position: center;
+      filter: blur(3px);
+      transform: scale(1.02);
+      opacity: 0.85;
+      z-index: -2;
+    }
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background: rgba(10, 14, 26, 0.55);
+      z-index: -1;
+    }
+
+    /* ── TOP BAR ─────────────────────────────────────────── */
+    .topbar {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 1.25rem;
+      height: 72px;
+      border-bottom: 1px solid rgba(255,255,255,0.07);
+      backdrop-filter: blur(12px);
+      background: rgba(10, 14, 26, 0.6);
+      position: relative;
+      z-index: 10;
+    }
+    .topbar-logo {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.65rem;
+    }
+    .topbar-logo-img-wrap {
+      background: rgba(255,255,255,0.92);
+      border-radius: 8px;
+      padding: 3px 8px;
+      display: flex;
+      align-items: center;
+    }
+    .topbar-logo-img-wrap img {
+      height: 32px;
+      width: auto;
+      display: block;
+    }
+    .topbar-title {
+      font-size: 0.95rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      letter-spacing: 0.01em;
+    }
+
+    /* ── ACCOUNT BUBBLE ──────────────────────────────────── */
+    .account-bubble {
+      position: relative;
+      display: none;
+    }
+    .account-bubble.show { display: block; }
+    .avatar-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(148,163,184,0.4);
+      background: var(--accent);
+      color: #fff;
+      font-family: inherit;
+      font-weight: 600;
+      font-size: 0.85rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      text-transform: uppercase;
+    }
+    .avatar-btn:hover {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-muted);
+    }
+    .account-menu {
+      display: none;
+      position: absolute;
+      top: calc(100% + 0.5rem);
+      right: 0;
+      min-width: 200px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      box-shadow: var(--shadow);
+      padding: 0.5rem 0;
+      z-index: 100;
+    }
+    .account-menu.open { display: block; }
+    .account-menu-name {
+      padding: 0.6rem 1rem;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .account-menu-email {
+      padding: 0.25rem 1rem 0.5rem;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .account-menu-item {
+      display: block; width: 100%; text-align: left;
+      padding: 0.55rem 1rem;
+      font-family: inherit; font-size: 0.85rem;
+      color: var(--text-secondary);
+      background: none; border: none; cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    .account-menu-item:hover { background: var(--surface-hover); color: var(--text); }
+
+    /* ── MAIN LAYOUT ─────────────────────────────────────── */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      max-width: 760px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 0 1rem;
+    }
+
+    /* ── MESSAGES ────────────────────────────────────────── */
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 2rem 0 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255,255,255,0.1) transparent;
+    }
+    .messages::-webkit-scrollbar { width: 4px; }
+    .messages::-webkit-scrollbar-track { background: transparent; }
+    .messages::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 2px; }
+
+    /* empty state */
+    .empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      text-align: center;
+      padding-bottom: 4rem;
+      pointer-events: none;
+      user-select: none;
+    }
+    .empty-state-icon {
+      font-size: 2rem;
+      opacity: 0.3;
+      margin-bottom: 0.5rem;
+    }
+    .empty-state h2 {
+      font-size: 1.1rem;
+      font-weight: 500;
+      color: rgba(255,255,255,0.7);
+    }
+    .empty-state p {
+      font-size: 0.85rem;
+      color: rgba(255,255,255,0.5);
+      max-width: 320px;
+    }
+
+    /* message rows */
+    .msg-row {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+    .msg-row.user { align-items: flex-end; }
+    .msg-row.assistant { align-items: flex-start; }
+
+    .msg-label {
+      font-size: 0.7rem;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.55);
+      padding: 0 0.25rem;
+    }
+
+    .bubble {
+      max-width: 80%;
+      padding: 0.85rem 1.1rem;
+      border-radius: var(--radius);
+      font-size: 0.9375rem;
+      line-height: 1.65;
+      word-break: break-word;
+    }
+    .msg-row.user .bubble {
+      background: var(--bubble-user-bg);
+      color: var(--bubble-user-text);
+      border-bottom-right-radius: 4px;
+    }
+    .msg-row.assistant .bubble {
+      background: var(--bubble-ai-bg);
+      border: 1px solid var(--bubble-ai-border);
+      color: var(--bubble-ai-text);
+      border-bottom-left-radius: 4px;
+      backdrop-filter: blur(8px);
+      white-space: pre-wrap;
+    }
+
+    /* sources card inside assistant bubble */
+    .sources-block {
+      margin-top: 0.85rem;
+      padding-top: 0.75rem;
+      border-top: 1px solid rgba(255,255,255,0.1);
+    }
+    .sources-label {
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.55);
+      margin-bottom: 0.5rem;
+    }
+    .source-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 999px;
+      padding: 0.3rem 0.7rem;
+      font-size: 0.78rem;
+      color: rgba(255,255,255,0.78);
+      margin: 0 0.35rem 0.35rem 0;
+      text-decoration: none;
+      transition: background 0.15s, color 0.15s;
+      cursor: default;
+    }
+    a.source-pill { cursor: pointer; }
+    a.source-pill:hover { background: rgba(255,255,255,0.12); color: #fff; }
+    .source-pill-icon { opacity: 0.65; font-size: 0.75rem; }
+
+    /* typing indicator */
+    .typing-indicator {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 0.85rem 1.1rem;
+      background: var(--bubble-ai-bg);
+      border: 1px solid var(--bubble-ai-border);
+      border-radius: var(--radius);
+      border-bottom-left-radius: 4px;
+      width: fit-content;
+      backdrop-filter: blur(8px);
+    }
+    .typing-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.55);
+      animation: bounce 1.2s ease-in-out infinite;
+    }
+    .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes bounce {
+      0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
+      40% { transform: translateY(-5px); opacity: 1; }
+    }
+
+    /* ── INPUT AREA ──────────────────────────────────────── */
+    .input-area {
+      flex-shrink: 0;
+      padding: 0.75rem 0 1.25rem;
+    }
+    .input-wrap {
+      display: flex;
+      align-items: flex-end;
+      gap: 0.6rem;
+      background: var(--input-bg);
+      border: 1px solid var(--input-border);
+      border-radius: 16px;
+      padding: 0.55rem 0.55rem 0.55rem 1rem;
+      backdrop-filter: blur(14px);
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .input-wrap:focus-within {
+      border-color: var(--input-focus-border);
+      box-shadow: 0 0 0 3px var(--accent-muted);
+    }
+    #question {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.9375rem;
+      line-height: 1.5;
+      resize: none;
+      max-height: 160px;
+      min-height: 26px;
+      overflow-y: auto;
+      padding: 0.3rem 0;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255,255,255,0.1) transparent;
+    }
+    #question::placeholder { color: rgba(156,163,175,0.85); }
+    #question::-webkit-scrollbar { width: 3px; }
+    #question::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); }
+
+    #ask {
+      flex-shrink: 0;
+      width: 36px; height: 36px;
+      border-radius: 10px;
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.2s, transform 0.1s, opacity 0.2s;
+      padding: 0;
+    }
+    #ask:hover { background: var(--accent-hover); }
+    #ask:active { transform: scale(0.93); }
+    #ask:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
+    #ask svg { display: block; }
+
+    .input-hint {
+      font-size: 0.72rem;
+      color: rgba(156,163,175,0.65);
+      text-align: center;
+      margin-top: 0.5rem;
+    }
+
+    /* ── ERROR TOAST ─────────────────────────────────────── */
+    .toast {
+      position: fixed;
+      bottom: 5.5rem;
+      left: 50%;
+      transform: translateX(-50%) translateY(0.5rem);
+      background: rgba(30, 8, 8, 0.92);
+      border: 1px solid rgba(248, 113, 113, 0.3);
+      color: var(--error);
+      font-size: 0.83rem;
+      padding: 0.55rem 1rem;
+      border-radius: 999px;
+      backdrop-filter: blur(10px);
+      opacity: 0;
+      transition: opacity 0.2s, transform 0.2s;
+      pointer-events: none;
+      z-index: 50;
+      white-space: nowrap;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ── LOGIN GATE ──────────────────────────────────────── */
+    .login-gate {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(10, 14, 26, 0.7);
+      backdrop-filter: blur(8px);
+    }
+    .login-gate.hidden { display: none !important; }
+    .login-gate-inner {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 2.25rem 2.5rem;
+      text-align: center;
+      max-width: 380px;
+      width: 90%;
+      box-shadow: var(--shadow);
+    }
+    .login-gate-logo {
+      background: rgba(255,255,255,0.92);
+      border-radius: 10px;
+      padding: 6px 14px;
+      display: inline-flex;
+      align-items: center;
+      margin-bottom: 1.25rem;
+    }
+    .login-gate-logo img { height: 36px; width: auto; }
+    .login-gate h2 {
+      font-size: 1rem;
+      font-weight: 600;
+      margin-bottom: 0.4rem;
+    }
+    .login-gate p {
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+      margin-bottom: 0;
+    }
+    .gate-status {
+      font-size: 0.83rem;
+      margin-top: 1rem;
+      color: var(--text-secondary);
+      min-height: 1.2rem;
+    }
+    .gate-status.error { color: var(--error); }
+    .gate-status.loading { color: var(--accent); }
+
+    /* ── SPINNER INLINE ──────────────────────────────────── */
+    .spinner {
+      display: inline-block;
+      width: 0.85em; height: 0.85em;
+      border: 2px solid rgba(255,255,255,0.2);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      vertical-align: -0.15em;
+      margin-right: 0.35em;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* centered input state (before conversation starts) */
+    .main.centered-input {
+      justify-content: center;
+    }
+    .main.centered-input .messages {
+      flex: none;
+      overflow: visible;
+      padding: 0 0 0.5rem;
+    }
+    .main.centered-input .empty-state {
+      padding-bottom: 0;
+    }
+    .main.centered-input .input-area {
+      padding-bottom: 6rem;
+    }
+
+    /* pending-boot hides chat until auth resolves */
+    .main-chat.pending-boot { visibility: hidden; }
+    .main-chat.gated-hidden { display: none !important; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.26.1/lib/msal-browser.min.js" crossorigin="anonymous"></script>
+</head>
+<body>
+
+  <!-- TOP BAR -->
+  <header class="topbar">
+    <div class="topbar-logo">
+      <div class="topbar-logo-img-wrap">
+        <img data-static="otcr.png" alt="OTCR" />
+      </div>
+      <span class="topbar-title">Personal Assistant</span>
+    </div>
+    <div id="accountBubble" class="account-bubble">
+      <button type="button" id="avatarBtn" class="avatar-btn" title="Account"></button>
+      <div id="accountMenu" class="account-menu">
+        <div id="menuName" class="account-menu-name"></div>
+        <div id="menuEmail" class="account-menu-email"></div>
+        <button type="button" id="authSignOut" class="account-menu-item">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- LOGIN GATE OVERLAY -->
+  <div id="loginGate" class="login-gate hidden">
+    <div class="login-gate-inner">
+      <div class="login-gate-logo">
+        <img data-static="otcr.png" alt="OTCR" />
+      </div>
+      <h2>Sign in to continue</h2>
+      <p>You need a Microsoft account to use this assistant.</p>
+      <div id="gateStatus" class="gate-status" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <!-- ERROR TOAST -->
+  <div id="toast" class="toast" role="alert" aria-live="assertive"></div>
+
+  <!-- MAIN CHAT -->
+  <div id="mainChat" class="main-chat pending-boot" style="flex:1;display:flex;flex-direction:column;overflow:hidden;">
+    <div class="main centered-input" id="mainLayout">
+      <!-- Messages -->
+      <div class="messages" id="messages">
+        <div class="empty-state" id="emptyState">
+          <h1>How can I help you today?</h1>
+        </div>
+      </div>
+
+      <!-- Input -->
+      <div class="input-area">
+        <div class="input-wrap">
+          <textarea id="question" rows="1" placeholder=" " autocomplete="off"></textarea>
+          <button type="button" id="ask" title="Send">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path d="M8 13V3M8 3L3.5 7.5M8 3L12.5 7.5" stroke="white" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+        <p class="input-hint">Press Enter to send · Shift+Enter for new line</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ── DOM refs ── */
+    const questionEl = document.getElementById("question");
+    const askEl = document.getElementById("ask");
+    const messagesEl = document.getElementById("messages");
+    const emptyStateEl = document.getElementById("emptyState");
+    const toastEl = document.getElementById("toast");
+    const accountBubble = document.getElementById("accountBubble");
+    const avatarBtn = document.getElementById("avatarBtn");
+    const accountMenu = document.getElementById("accountMenu");
+    const menuName = document.getElementById("menuName");
+    const menuEmail = document.getElementById("menuEmail");
+    const authSignOutEl = document.getElementById("authSignOut");
+    const loginGateEl = document.getElementById("loginGate");
+    const mainChatEl = document.getElementById("mainChat");
+    const mainLayout = document.getElementById("mainLayout");
+    const gateStatusEl = document.getElementById("gateStatus");
+
+    const MSAL_SCOPES = ["openid", "profile", "email"];
+    const MSAL_AUTO_LOGIN_KEY = "rag_msal_auto_login_sent";
+
+    askEl.disabled = true;
+
+    /* ── Toast ── */
+    let toastTimer;
+    function showToast(msg) {
+      clearTimeout(toastTimer);
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      toastTimer = setTimeout(() => toastEl.classList.remove("show"), 4000);
+    }
+
+    /* ── Auto-resize textarea ── */
+    questionEl.addEventListener("input", () => {
+      questionEl.style.height = "auto";
+      questionEl.style.height = Math.min(questionEl.scrollHeight, 160) + "px";
+    });
+
+    /* ── Messages ── */
+    function appendMessage(role, text, citations) {
+      if (emptyStateEl) emptyStateEl.remove();
+      mainLayout.classList.remove("centered-input");
+
+      const row = document.createElement("div");
+      row.className = "msg-row " + role;
+
+      const label = document.createElement("div");
+      label.className = "msg-label";
+      label.textContent = role === "user" ? "You" : "Assistant";
+
+      const bubble = document.createElement("div");
+      bubble.className = "bubble";
+      bubble.textContent = text;
+
+      if (role === "assistant" && citations && citations.length) {
+        const block = document.createElement("div");
+        block.className = "sources-block";
+        const lbl = document.createElement("div");
+        lbl.className = "sources-label";
+        lbl.textContent = "Sources";
+        block.appendChild(lbl);
+        const pillsWrap = document.createElement("div");
+        citations.forEach(c => {
+          const path = c.source_path || "unknown";
+          const name = path.split(/[/\\]/).pop() || path;
+          const url = c.source_url && (c.source_url.startsWith("http://") || c.source_url.startsWith("https://")) ? c.source_url : null;
+          const pill = document.createElement(url ? "a" : "span");
+          pill.className = "source-pill";
+          if (url) { pill.href = url; pill.target = "_blank"; pill.rel = "noopener noreferrer"; }
+          pill.title = path;
+          const icon = document.createElement("span");
+          icon.className = "source-pill-icon";
+          icon.textContent = "📄";
+          const nameSpan = document.createElement("span");
+          nameSpan.textContent = name;
+          pill.appendChild(icon);
+          pill.appendChild(nameSpan);
+          pillsWrap.appendChild(pill);
+        });
+        block.appendChild(pillsWrap);
+        bubble.appendChild(block);
+      }
+
+      row.appendChild(label);
+      row.appendChild(bubble);
+      messagesEl.appendChild(row);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return row;
+    }
+
+    function appendTyping() {
+      if (emptyStateEl) emptyStateEl.remove();
+      mainLayout.classList.remove("centered-input");
+      const row = document.createElement("div");
+      row.className = "msg-row assistant";
+      const label = document.createElement("div");
+      label.className = "msg-label";
+      label.textContent = "Assistant";
+      const ind = document.createElement("div");
+      ind.className = "typing-indicator";
+      [1,2,3].forEach(() => {
+        const d = document.createElement("div");
+        d.className = "typing-dot";
+        ind.appendChild(d);
+      });
+      row.appendChild(label);
+      row.appendChild(ind);
+      messagesEl.appendChild(row);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return row;
+    }
+
+    /* ── Auth helpers (unchanged logic) ── */
+    let authMicrosoftEnabled = false;
+    let msalReady = false;
+    let msalInstance = null;
+    let msAccount = null;
+    let cachedIdToken = null;
+
+    function isEmbedded() {
+      try { return window.self !== window.top; } catch(_) { return true; }
+    }
+    function canUsePkce() {
+      try {
+        return window.isSecureContext === true && window.crypto &&
+          typeof window.crypto.getRandomValues === "function" &&
+          window.crypto.subtle && typeof window.crypto.subtle.digest === "function";
+      } catch(_) { return false; }
+    }
+    function pkceUrlFixHint() {
+      const h = (location.hostname || "").toLowerCase();
+      const port = location.port ? ":" + location.port : "";
+      if (h === "0.0.0.0") return " Fix: change the address to http://127.0.0.1" + port + " or http://localhost" + port + ".";
+      if (/^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.)/.test(h) || (h.includes(".") && h !== "127.0.0.1"))
+        return " Fix: browse from the PC running the app via http://127.0.0.1:PORT, or put HTTPS in front.";
+      return " Fix: use https:// in production, or http://127.0.0.1:PORT locally.";
+    }
+    function setGateStatus(msg, type = "") {
+      if (!gateStatusEl) return;
+      gateStatusEl.className = "gate-status " + type;
+      if (type === "loading") {
+        gateStatusEl.innerHTML = '<span class="spinner"></span>' + msg;
+      } else {
+        gateStatusEl.textContent = msg;
+      }
+    }
+    function applyAuthShell() {
+      if (!authMicrosoftEnabled) {
+        loginGateEl.classList.add("hidden");
+        mainChatEl.classList.remove("gated-hidden");
+        return;
+      }
+      if (msAccount) {
+        loginGateEl.classList.add("hidden");
+        mainChatEl.classList.remove("gated-hidden");
+      } else {
+        loginGateEl.classList.remove("hidden");
+        mainChatEl.classList.add("gated-hidden");
+      }
+    }
+    function finishBoot() {
+      mainChatEl.classList.remove("pending-boot");
+      applyAuthShell();
+    }
+    function setQueryGated(locked) {
+      if (!authMicrosoftEnabled) return;
+      questionEl.disabled = locked;
+      if (locked) askEl.disabled = true;
+    }
+    function getInitials(account) {
+      const name = account.name || "";
+      if (name) {
+        const parts = name.trim().split(/\s+/);
+        if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+        return name.slice(0, 2).toUpperCase();
+      }
+      const email = account.username || account.idTokenClaims?.preferred_username || "";
+      return email ? email.slice(0, 2).toUpperCase() : "?";
+    }
+    function updateAuthUi() {
+      if (!authMicrosoftEnabled) return;
+      if (msAccount) {
+        const name = msAccount.name || msAccount.idTokenClaims?.name || "User";
+        const email = msAccount.username || msAccount.idTokenClaims?.preferred_username || msAccount.idTokenClaims?.email || "";
+        avatarBtn.textContent = getInitials(msAccount);
+        menuName.textContent = name;
+        menuEmail.textContent = email;
+        accountBubble.classList.add("show");
+        setQueryGated(false);
+        askEl.disabled = false;
+      } else {
+        accountBubble.classList.remove("show");
+        accountMenu.classList.remove("open");
+        setQueryGated(true);
+        askEl.disabled = true;
+        cachedIdToken = null;
+      }
+      applyAuthShell();
+    }
+    avatarBtn.addEventListener("click", e => { e.stopPropagation(); accountMenu.classList.toggle("open"); });
+    document.addEventListener("click", () => accountMenu.classList.remove("open"));
+    accountMenu.addEventListener("click", e => e.stopPropagation());
+
+    async function autoStartMicrosoftLogin() {
+      if (!msalInstance || !msalReady || msAccount) return;
+      setGateStatus(isEmbedded() ? "Opening Microsoft sign-in…" : "Redirecting to Microsoft…", "loading");
+      sessionStorage.setItem(MSAL_AUTO_LOGIN_KEY, "1");
+      try {
+        if (isEmbedded()) {
+          const r = await msalInstance.loginPopup({ scopes: MSAL_SCOPES, prompt: "select_account" });
+          sessionStorage.removeItem(MSAL_AUTO_LOGIN_KEY);
+          msAccount = r.account;
+          cachedIdToken = r.idToken || null;
+          setGateStatus("");
+          finishBoot();
+          updateAuthUi();
+          if (!cachedIdToken) await refreshIdToken();
+        } else {
+          await msalInstance.loginRedirect({ scopes: MSAL_SCOPES, prompt: "select_account" });
+        }
+      } catch(e) {
+        sessionStorage.removeItem(MSAL_AUTO_LOGIN_KEY);
+        const err = e && (e.errorMessage || e.message) ? e.errorMessage || e.message : String(e);
+        setGateStatus("Sign-in failed: " + err + (isEmbedded() ? " If this app is in an iframe, open it in a full tab instead." : ""), "error");
+        finishBoot();
+        updateAuthUi();
+      }
+    }
+
+    async function refreshIdToken() {
+      if (!msalInstance || !msAccount) return null;
+      try {
+        const r = await msalInstance.acquireTokenSilent({ scopes: MSAL_SCOPES, account: msAccount });
+        cachedIdToken = r.idToken;
+        return cachedIdToken;
+      } catch(e) {
+        const needInteraction = e.name === "InteractionRequiredAuthError" || e.errorCode === "interaction_required";
+        if (needInteraction) {
+          if (isEmbedded()) {
+            const r = await msalInstance.acquireTokenPopup({ scopes: MSAL_SCOPES, account: msAccount });
+            cachedIdToken = r.idToken;
+            return cachedIdToken;
+          }
+          await msalInstance.acquireTokenRedirect({ scopes: MSAL_SCOPES, account: msAccount });
+        }
+        cachedIdToken = null;
+        return null;
+      }
+    }
+
+    async function initMicrosoftAuth() {
+      let cfg;
+      try {
+        const cfgRes = await fetch(window.API_BASE + "/auth/msal-config");
+        cfg = await cfgRes.json();
+      } catch(_) { askEl.disabled = false; finishBoot(); return; }
+      authMicrosoftEnabled = !!cfg.authMicrosoftEnabled;
+      if (!authMicrosoftEnabled) { askEl.disabled = false; finishBoot(); return; }
+      if (!cfg.tenantId || !cfg.clientId) {
+        setGateStatus("Server is missing TENANT_ID or CLIENT_ID.", "error");
+        loginGateEl.classList.remove("hidden");
+        setQueryGated(true); askEl.disabled = true; finishBoot(); updateAuthUi(); return;
+      }
+      const msalLib = window.msal;
+      if (!msalLib || !msalLib.PublicClientApplication) {
+        setGateStatus("MSAL library failed to load.", "error");
+        setQueryGated(true); askEl.disabled = true; finishBoot(); updateAuthUi(); return;
+      }
+      if (!canUsePkce()) {
+        msalReady = false;
+        loginGateEl.classList.remove("hidden");
+        setGateStatus("Microsoft sign-in needs Web Crypto (PKCE). Use HTTPS or http://localhost." + pkceUrlFixHint(), "error");
+        setQueryGated(true); askEl.disabled = true; finishBoot(); updateAuthUi(); return;
+      }
+      const redirectUri = (cfg.redirectUri && String(cfg.redirectUri).trim()) || `${window.location.origin}${window.location.pathname || "/"}`;
+      msalInstance = new msalLib.PublicClientApplication({
+        auth: { clientId: cfg.clientId, authority: `https://login.microsoftonline.com/${cfg.tenantId}`, redirectUri, postLogoutRedirectUri: redirectUri },
+        cache: { cacheLocation: "sessionStorage", storeAuthStateInCookie: false },
+      });
+      try {
+        await msalInstance.initialize();
+        await msalInstance.handleRedirectPromise();
+        msalReady = true;
+      } catch(e) {
+        msalReady = false;
+        const err = (e && (e.errorMessage || e.message)) ? (e.errorMessage || e.message) : String(e);
+        setGateStatus("Sign-in init error: " + err, "error");
+      }
+      const accounts = msalInstance.getAllAccounts();
+      if (accounts.length) {
+        sessionStorage.removeItem(MSAL_AUTO_LOGIN_KEY);
+        msAccount = accounts[0];
+        await refreshIdToken();
+      } else if (sessionStorage.getItem(MSAL_AUTO_LOGIN_KEY) === "1") {
+        sessionStorage.removeItem(MSAL_AUTO_LOGIN_KEY);
+        setGateStatus("Sign-in did not complete. Refresh and try again.", "error");
+        finishBoot(); updateAuthUi(); return;
+      }
+      finishBoot(); updateAuthUi();
+      if (msalReady && msalInstance && !msAccount) autoStartMicrosoftLogin();
+    }
+
+    authSignOutEl.addEventListener("click", async () => {
+      if (!msalInstance || !msAccount) return;
+      const emb = isEmbedded();
+      try {
+        if (emb) await msalInstance.logoutPopup({ account: msAccount });
+        else { await msalInstance.logoutRedirect({ account: msAccount }); return; }
+      } catch(e) { showToast("Sign out failed: " + (e.errorMessage || e.message || e)); }
+      msAccount = null; cachedIdToken = null;
+      sessionStorage.removeItem(MSAL_AUTO_LOGIN_KEY);
+      updateAuthUi();
+      if (emb && msalReady && canUsePkce()) autoStartMicrosoftLogin();
+    });
+
+    /* ── Submit ── */
+    async function submit() {
+      const q = (questionEl.value || "").trim();
+      if (!q) { showToast("Please enter a question."); return; }
+      if (authMicrosoftEnabled) {
+        if (!msAccount) { showToast("Not signed in. Refresh the page."); return; }
+        const token = cachedIdToken || (await refreshIdToken());
+        if (!token) { showToast("Could not get a sign-in token. Try signing in again."); return; }
+      }
+
+      appendMessage("user", q, null);
+      questionEl.value = "";
+      questionEl.style.height = "auto";
+      askEl.disabled = true;
+
+      const typingRow = appendTyping();
+
+      try {
+        const headers = { "Content-Type": "application/json" };
+        if (authMicrosoftEnabled && cachedIdToken) headers["Authorization"] = "Bearer " + cachedIdToken;
+        const res = await fetch(window.API_BASE + "/query", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ question: q, top_k: 5, candidate_k: 20 }),
+        });
+        const data = await res.json().catch(() => ({}));
+        typingRow.remove();
+        if (res.status === 401 && authMicrosoftEnabled) {
+          cachedIdToken = null; msAccount = null;
+          setGateStatus((data.detail || "Session expired.") + " Signing you in again…", "loading");
+          updateAuthUi();
+          sessionStorage.removeItem(MSAL_AUTO_LOGIN_KEY);
+          if (msalInstance && msalReady && canUsePkce()) autoStartMicrosoftLogin();
+          return;
+        }
+        if (!res.ok) { showToast(data.detail || "Request failed"); return; }
+        appendMessage("assistant", data.answer || "", data.citations || []);
+      } catch(err) {
+        typingRow.remove();
+        showToast("Error: " + (err.message || "Network or server error"));
+      } finally {
+        askEl.disabled = (authMicrosoftEnabled && !msAccount);
+        if (!authMicrosoftEnabled) askEl.disabled = false;
+      }
+    }
+
+    initMicrosoftAuth();
+    askEl.addEventListener("click", submit);
+    questionEl.addEventListener("keydown", e => {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }
+    });
+  </script>
+</body>
+</html>
